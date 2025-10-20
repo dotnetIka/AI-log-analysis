@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  seq:
+    image: datalust/seq:latest
+    container_name: seq
+    ports:
+      - "5341:80"
+      - "5342:5342"
+    environment:
+      - ACCEPT_EULA=Y
+    volumes:
+      - seq-data:/data
+      - seq-logs:/logs
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - log-analysis-network
+
+  ai-log-analysis:
+    build: .
+    container_name: ai-log-analysis
+    ports:
+      - "8000:8000"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4}
+      - SEQ_URL=http://seq:80
+      - SEQ_API_KEY=${SEQ_API_KEY}
+      - ANALYSIS_INTERVAL_MINUTES=${ANALYSIS_INTERVAL_MINUTES:-5}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - MAX_LOGS_PER_ANALYSIS=${MAX_LOGS_PER_ANALYSIS:-100}
+      - ENABLE_CYBERATTACK_DETECTION=${ENABLE_CYBERATTACK_DETECTION:-true}
+      - ENABLE_ANOMALY_DETECTION=${ENABLE_ANOMALY_DETECTION:-true}
+      - CONFIDENCE_THRESHOLD=${CONFIDENCE_THRESHOLD:-0.7}
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      seq:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - log-analysis-network
+
+volumes:
+  seq-data:
+    driver: local
+  seq-logs:
+    driver: local
+
+networks:
+  log-analysis-network:
+    driver: bridge
